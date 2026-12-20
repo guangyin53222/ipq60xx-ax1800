@@ -8,8 +8,7 @@ PKG_VERSION:=1.106.6
 PKG_RELEASE:=1
 
 # 预编译二进制：不拉源码、不编译
-PKG_SOURCE:=none
-
+# 不设 PKG_SOURCE（留空即可），避免 buildroot 去下载名为 "none" 的文件
 include $(INCLUDE_DIR)/package.mk
 
 define Package/tailscale
@@ -19,9 +18,7 @@ define Package/tailscale
 	TITLE:=Tailscale (prebuilt aarch64 binary)
 	URL:=https://tailscale.com
 	MAINTAINER:=VIKINGYFY
-	DEPENDS:=@(aarch64||arm64) +kmod-tun +ca-bundle
-	# 不写 PKGARCH：buildroot 自动填目标真实架构
-	# （apk 体系下 arch 必须严格等于 aarch64_cortex-a53，写 aarch64 会装不上）
+	DEPENDS:=+kmod-tun +ca-bundle
 endef
 
 define Package/tailscale/description
@@ -33,6 +30,7 @@ endef
 
 # ===== 预编译二进制，跳过所有编译步骤 =====
 define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
 endef
 
 define Build/Configure
@@ -53,13 +51,11 @@ define Package/tailscale/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 
-# 清理旧版残留在 network 上的 ts_managed 标记
 uci -q -X show network 2>/dev/null | sed -n 's/^\(network\.[^.]*\.ts_managed\)=.*/\1/p' | while read -r opt; do
 	uci -q delete "$$opt"
 done
 uci -q commit network 2>/dev/null || :
 
-# 清理旧版 firewall 残留段
 for sid in tailscale_zone tailscale_fwd_ts_lan tailscale_fwd_lan_ts tailscale_fwd_ts_wan tailscale_fwd_wan_ts; do
 	uci -q delete "firewall.$$sid"
 done
@@ -71,7 +67,7 @@ endef
 define Package/tailscale/postrm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
-rm -f /usr/bin/tailscale
+rm -f /usr/sbin/tailscale
 exit 0
 endef
 
